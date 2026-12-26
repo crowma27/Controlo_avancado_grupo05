@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.asv
+*.m~
+*.mex*
+*.o
+.env
+.env.*
+.vscode/
+.DS_Store
+.~lock.*
+~$*

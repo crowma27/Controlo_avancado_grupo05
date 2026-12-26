@@ -1,0 +1,225 @@
+
+\pagina{Objetivo e modelo do filtro de Kalman}
+Quando a placa começa a rodar, o giroscópio permite acompanhar o movimento de imediato. Porém, a integração acumula o efeito de pequenos desvios. Já a direção da gravidade e a do campo magnético permitem calcular ângulos sem integrar a velocidade. Estas referências são sensíveis, respetivamente, à aceleração da placa e às perturbações do campo.
+
+O filtro de Kalman combina uma previsão do movimento com uma medição. A cada amostra estima a incerteza da previsão e usa-a para decidir quanto corrigir o estado. Depois conserva a estimativa e a respetiva covariância para o ciclo seguinte. Este cálculo recursivo permite executar o filtro no ESP32-C6 sem guardar todo o ensaio.
+
+\tema{Que grandezas se pretende estimar?}
+
+Mesmo depois da calibração, um desvio de $0{,}1\grau$/s acumula $6\grau$ num minuto. Para reduzir esta deriva, começou-se por estimar em conjunto o ângulo relativo $\alpha$ e o desvio $b$ do giroscópio. Em cada intervalo $h$, a previsão soma ao ângulo anterior a rotação $h(G-b)$, em que $G$ é a velocidade angular medida.
+
+
+Adotando o modelo discreto~\fonte{6}, obtém-se $x_k=A_dx_{k-1}+B_du_{k-1}+w_k$ para a evolução do estado. A medição é $y_k=Cx_k+v_k$. Os termos $w_k$ e $v_k$ representam, respetivamente, a incerteza do modelo e o ruído da medição.
+
+\[
+ x=\begin{bmatrix}\alpha\\b\end{bmatrix},\quad
+ A_d=\begin{bmatrix}1&-h\\0&1\end{bmatrix},\quad
+ B_d=\begin{bmatrix}h\\0\end{bmatrix},\quad C=[1\;\;0].
+\]
+
+
+O termo $-h$ em $A_d$ desconta o desvio antes de integrar a velocidade. A segunda linha assume que o desvio se mantém aproximadamente constante durante um intervalo. A matriz $C$ seleciona o ângulo porque a referência angular não mede diretamente o desvio.
+
+\tema{Aplicação aos dois movimentos}
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}\toprule
+Grandeza & Pitch & Yaw\\\midrule
+Estado $x_k$ & $[\theta,\ b_y]^\mathsf{T}$ & $[\psi,\ b_z]^\mathsf{T}$\\
+Entrada $u_{k-1}$ no modelo inicial & $G_y[k-1]$ & $G_z[k-1]$\\
+Medição $y_k$ & $\theta_a-\theta_{a,0}$ & $\mathrm{wrap}(\psi_m-\psi_{m,0})$\\
+Referência inicial & Primeiros 2 s & Primeiros 3 s\\\bottomrule
+\end{tabular}
+\end{center}
+O índice 0 nas referências representa a média inicial em repouso. A função $\mathrm{wrap}$ reduz a diferença ao intervalo $[-180\grau,180\grau[$. Na versão final do yaw usou-se a média de $G_z[k-1]$ e $G_z[k]$ para integrar cada intervalo pelo método dos trapézios.
+
+\dados{Por exemplo, para $G_y=32{,}6\grau$/s, $\hat b_y=2{,}6\grau$/s e $h=0{,}020$ s, a previsão acrescenta $0{,}60\grau$ ao pitch. A referência do acelerómetro intervém a seguir, na correção.}
+
+\pagina{Previsão e correção em cinco equações}
+\tema{Previsão}
+
+As duas primeiras equações preveem o estado e a incerteza associada, representada pela matriz de covariância $P$. O sinal $-$ identifica a previsão antes de receber a medição.
+\begin{align}
+\hat x_k^- &= A_d\hat x_{k-1}+B_du_{k-1}\\
+P_k^- &= A_dP_{k-1}A_d^\mathsf{T}+Q
+\end{align}
+
+
+Em (1), a velocidade medida faz avançar a estimativa. Em (2), a matriz $A_d$ propaga a incerteza anterior e $Q$ acrescenta a incerteza do movimento durante o intervalo. Os elementos diagonais de $P$ são as variâncias dos erros do ângulo e do desvio. Os restantes indicam como esses erros variam em conjunto.
+
+\tema{Correção}
+
+As três seguintes calculam o ganho $L_k$, corrigem o estado e atualizam a covariância.
+\begin{align}
+L_k &= P_k^-C^\mathsf{T}(CP_k^-C^\mathsf{T}+R)^{-1}\\
+\hat x_k &= \hat x_k^- + L_k(y_k-C\hat x_k^-)\\
+P_k &= (I-L_kC)P_k^-
+\end{align}
+Quanto difere a medição da previsão? A diferença $\nu=y_k-C\hat x_k^-$ chama-se inovação. A primeira componente de $L_k$ corrige o ângulo e a segunda corrige o desvio. No yaw, a inovação fica entre $-180\grau$ e $180\grau$ para seguir o caminho mais curto. Por exemplo, passar de $179\grau$ para $-179\grau$ representa $+2\grau$.
+
+
+Em (3), quanto maior for a incerteza da medição $R$ para a mesma previsão, menor será o ganho angular. Em (4), se a previsão for $20\grau$, a medição $22\grau$ e $L_1=0{,}035$, a correção vale $0{,}07\grau$. A estimativa passa a $20{,}07\grau$. A equação (5) atualiza a incerteza após usar a medição.
+
+A implementação em MATLAB usa a forma de Joseph, $P_k=FP_k^-F^\mathsf{T}+L_kRL_k^\mathsf{T}$, com $F=I-L_kC$. É equivalente a (5) para o ganho de (3) e permite também atualizar $P$ quando se altera o ganho na solução final de yaw.
+
+\tema{Escolha das variâncias}
+Nas primeiras $N$ amostras em repouso, estimaram-se o desvio inicial $\hat b_0=\bar G$, a variância do giroscópio $V=s_G^2$ e a variância angular $R=s_y^2$. Esta última mede a dispersão da referência. Uma referência estável pode ainda ter um erro sistemático.
+\[
+ P_0=\operatorname{diag}(R,V/N),\quad Q=\operatorname{diag}(h^2V,h\sigma_b^2),\quad
+ \sigma_b=0{,}01\;(\grau/\mathrm{s})/\sqrt{\mathrm{s}} .
+\]
+Em $P_0$, o termo $V/N$ aproxima a variância da média das leituras em repouso. Em $Q$, o termo $h^2V$ representa a incerteza da integração e $\sigma_b$ foi escolhido para modelar a variação lenta do desvio. A variância prevista da inovação é $S=CP_k^-C^\mathsf{T}+R$.
+
+
+No pitch, $R=0{,}019333\,\mathrm{graus}^2$ corresponde a um desvio padrão de $0{,}139\grau$. Para $h=20$ ms e $V=0{,}041744\,(\grau/\mathrm{s})^2$, resulta $Q_{11}=1{,}67\times10^{-5}\,\mathrm{graus}^2$. Assim, os dados de repouso determinam $R$ e parte de $Q$. A intensidade $\sigma_b$ é um parâmetro de sintonia do modelo.
+
+\pagina{Estabilidade da inclinação e regresso à posição inicial}
+No registo de 15 s, as primeiras 100 amostras deram $\hat b_0=2{,}5981\grau$/s, $V=0{,}041744\,(\grau/\mathrm{s})^2$ e $R=0{,}019333\,\mathrm{graus}^2$. No último segundo, as médias do acelerómetro, da integração com desvio fixo e do filtro foram $-0{,}377\grau$, $-1{,}384\grau$ e $-0{,}374\grau$.
+
+\grafico{70mm}{kalman-pitch}{Inclinação relativa e desvio estimado de $G_y$ no movimento manual.}
+
+
+\tema{Comportamento durante a rotação}
+A integração acompanhou as transições, mas no fim ficou cerca de um grau abaixo da referência do acelerómetro. Durante o movimento, a referência oscilou mais. O filtro acompanhou a inclinação e, no último segundo, ficou a $0{,}003\grau$ da média do acelerómetro. Esta proximidade mede a concordância entre as duas curvas.
+
+\grafico{58mm}{ganho-inovacao}{Ganho angular e inovação a partir do fim dos dois segundos de inicialização.}
+\tema{Evolução do ganho}
+O ganho começou perto de 0,5 porque a variância angular inicial foi definida como $R$. Com a chegada de novas medições, diminuiu até cerca de 0,035. Os picos de inovação coincidem com os gestos. A sua influência no ângulo depende do ganho aplicado nesse instante.
+
+\dados{Em \path{kalmanPitch.m}, as variáveis \texttt{xp} e \texttt{Pp} correspondem a (1) e (2). Seguem-se o ganho \texttt{L}, a atualização de \texttt{x} e a da matriz \texttt{P}.}
+
+\pagina{Sintonia e validação do pitch}
+
+\tema{Sensibilidade a $Q$ e $R$}
+Repetiu-se o cálculo com fatores de 0,01 a 100, variando uma covariância de cada vez e mantendo $P_0$. A tabela resume o efeito no ganho angular final, na dispersão entre 6 e 11 s e no regresso médio do último segundo.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}\toprule
+Configuração & Ganho final & Desvio padrão & Regresso\\\midrule
+$0{,}01R$ & 0,25895 & $0{,}172\grau$ & $-0{,}382\grau$\\
+Nominal & 0,03502 & $0{,}138\grau$ & $-0{,}374\grau$\\
+$10R$ & 0,01457 & $0{,}124\grau$ & $-0{,}296\grau$\\
+$0{,}01Q$ & 0,00769 & $0{,}124\grau$ & $-0{,}231\grau$\\\bottomrule
+\end{tabular}
+\end{center}
+
+
+Ao reduzir $R$ para um centésimo do valor inicial, o filtro deu mais peso ao acelerómetro e a dispersão no patamar aumentou. Com $10R$, a curva ficou mais estável. Uma redução de $Q$ também diminuiu o ganho, pois o modelo passou a atribuir menos incerteza à previsão.
+
+\tema{Comparação com os alvos de $45\grau$}
+No segundo ensaio, calculou-se $\mathrm{RMSE}=\sqrt{\sum_k(\hat\theta_k-\theta_{\rm alvo})^2/N}$ em cada janela. Todos os valores angulares seguintes estão em graus.
+
+
+\grafico{50mm}{pitch-32s}{Sequência manual. Os segmentos de referência identificam as janelas usadas para calcular as médias e o RMSE.}
+
+\begin{center}\small
+\begin{tabular}{@{}rrrrrr@{}}\toprule
+Intervalo (s) & Alvo & Acelerómetro & Integração & Kalman & RMSE\\\midrule
+2--4 & 0 & $-0{,}08$ & $-0{,}13$ & $-0{,}09$ & 0,11\\
+9--11 & $-45$ & $-38{,}98$ & $-39{,}62$ & $-38{,}96$ & 6,04\\
+16--18 & 0 & $-0{,}003$ & $-1{,}49$ & $-0{,}001$ & 0,04\\
+23--25 & 45 & 39,47 & 37,63 & 39,48 & 5,52\\
+30--32 & 0 & 0,40 & $-1{,}65$ & 0,41 & 0,41\\\bottomrule
+\end{tabular}
+\end{center}
+O filtro variou pouco nos patamares inclinados, com desvios padrão de $0{,}016\grau$ e $0{,}043\grau$. Como os ângulos impostos à mão eram incertos, manteve-se a parametrização nominal. O menor regresso com $0{,}01Q$ num só movimento não demonstrou maior exatidão.
+
+
+\dados{O RMSE face aos alvos inclui a diferença entre a posição pretendida e a posição realmente imposta. Sem uma referência angular independente, os cerca de $6\grau$ de diferença no primeiro patamar não podem ser atribuídos integralmente ao filtro.}
+
+\pagina{Yaw e rejeição de medições magnéticas}
+Ao virar a placa para a esquerda, o giroscópio indicava uma rotação próxima de $95\grau$, enquanto o magnetómetro indicava cerca de $57\grau$. Se o filtro corrigir o rumo a cada leitura, mesmo uma pequena correção repetida durante vários segundos pode afastar a estimativa da rotação efetuada. No filtro de dois estados, pode também alterar o desvio estimado do giroscópio.
+
+\grafico{57mm}{kfyaw}{Ensaio de 40 s. Entre 21 e 25 s a placa esteve quase parada. A curva do filtro que usa todas as leituras aproxima-se progressivamente do rumo magnético.}
+
+\tema{O que significa rejeitar uma medição?}
+O filtro começa por prever o novo ângulo a partir do giroscópio. A seguir, compara essa previsão com o rumo medido pelo magnetómetro. A diferença angular mais curta entre ambos é a \textbf{inovação} $\nu$. Se for demasiado grande, o filtro conserva a previsão nesse instante. A leitura magnética chegou e ficou registada, mas não foi usada na correção. A isto chama-se uma \textbf{rejeição}.
+
+\tema{Como se decidiu o que era uma diferença demasiado grande?}
+A previsão e a medição têm incerteza. A variância da inovação, $S=CP_k^-C^\mathsf{T}+R$, reúne as duas contribuições. A raiz quadrada de $S$ dá o desvio padrão em graus. Para este ensaio acrescentou-se um teste antes da etapa de correção,
+\[
+ |\nu|\leq 3\sqrt{S}\quad\Longleftrightarrow\quad \nu^2\leq 9S.
+\]
+O critério adotado equivale a aceitar inovações até três desvios padrão previstos. Quando se rejeita uma leitura, a placa continua a integrar o giroscópio. A estimativa do desvio permanece então particularmente importante.
+
+\begin{center}\small
+\begin{tabular}{@{}rrrrrl@{}}\toprule
+Tempo (s) & Previsão & Magnetómetro & Inovação & Limite & Decisão\\\midrule
+4,00 & $-3{,}72\grau$ & $-5{,}15\grau$ & $-1{,}42\grau$ & $11{,}06\grau$ & Aceite\\
+4,34 & $-20{,}80\grau$ & $-33{,}19\grau$ & $-12{,}39\grau$ & $11{,}03\grau$ & Rejeitada\\
+21,62 & $94{,}96\grau$ & $56{,}51\grau$ & $-38{,}45\grau$ & $10{,}99\grau$ & Rejeitada\\\bottomrule
+\end{tabular}
+\end{center}
+Aos 4,00 s, o ganho limitou a correção a cerca de $-0{,}03\grau$. Aos 4,34 s, a diferença de $12{,}39\grau$ excedeu o limite de $11{,}03\grau$. O ângulo manteve-se em $-20{,}80\grau$ até à previsão seguinte. O teste deteta uma discordância, mas não identifica qual dos sensores está mais próximo do ângulo real.
+
+\continuar{O efeito da rejeição no ensaio de 40 s}
+Das 2000 amostras, as primeiras 150 correspondem aos três segundos de repouso inicial. A partir delas estimaram-se o desvio inicial $\hat b_0=0{,}1511\grau$/s, a variância do giroscópio $V=0{,}019459\,(\grau/\mathrm{s})^2$ e a variância do rumo magnético $R=13{,}323\,\mathrm{graus}^2$.
+
+Das 1850 leituras seguintes, o filtro aceitou 1011 e rejeitou 839 (45,4\%). A última estimativa foi $+0{,}76\grau$ com o teste e $+3{,}76\grau$ sem ele. A tabela apresenta a média dos últimos cinco segundos para reduzir a influência de uma única amostra. Os alvos de $\pm90\grau$ são aproximados porque a rotação foi manual.
+
+\tema{O que mudou ao variar as incertezas?}
+Aumentar $R$ tem dois efeitos. Cada medição aceite tem menos peso na correção, mas o limite de aceitação aumenta porque $R$ também entra em $S$. Com $10R$, apenas duas leituras ficaram fora do limite. Para testar o efeito de $Q$, reduziu-se a incerteza atribuída ao modelo, mantendo $R$ no valor inicial.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Configuração & Rejeições & Direita ($-90\grau$) & Esquerda ($+90\grau$) & Últimos 5 s\\\midrule
+Nominal & 839 & $-95{,}41\grau$ & $95{,}12\grau$ & $+0{,}69\grau$\\
+$10R$ & 2 & $-111{,}91\grau$ & $76{,}46\grau$ & $-4{,}40\grau$\\
+$0{,}01Q$ & 836 & $-95{,}40\grau$ & $94{,}32\grau$ & $+0{,}44\grau$\\\bottomrule
+\end{tabular}
+\end{center}
+
+
+\grafico{49mm}{ganhoYaw}{Durante a rejeição, o ganho aplicado é nulo. O ganho previsto continua a evoluir com a incerteza do estado.}
+Entre 4,34 e 13,92 s rejeitaram-se 479 medições consecutivas. Ao retomar a correção, o ganho angular foi de 0,0195 e o ângulo mudou apenas $-0{,}19\grau$. O bom regresso neste ensaio curto motivou uma segunda experiência com períodos de repouso mais longos.
+
+\pagina{Porque variou o rumo com a placa parada?}
+O ensaio longo repetiu a sequência de rotações com períodos de repouso mais longos. Pretendia-se observar a evolução do rumo enquanto a velocidade real era aproximadamente nula.
+
+Em 120 s, a média dos últimos cinco segundos foi $-66{,}99\grau$ com $Q$ nominal e $+17{,}83\grau$ com $0{,}01Q$. No último patamar, $G_z$ médio foi $-0{,}324\grau$/s e o filtro nominal estimou um desvio de $+0{,}848\grau$/s. Ao subtrair esse desvio, o filtro integrou cerca de $-1{,}17\grau$/s mesmo em repouso.
+
+\grafico{61mm}{deriva120}{A estimativa do desvio afasta-se das médias de $G_z$ em repouso. A rejeição prolongada mantém o desvio incorreto e o rumo continua a variar.}
+
+
+\tema{Verificação com o giroscópio em repouso}
+Como o giroscópio continua a medir mesmo com a placa imóvel, a sua média permite verificar se a estimativa do desvio é plausível. A primeira janela começa aos 23 s para excluir um movimento detetado perto do início do patamar.
+
+\begin{center}\small
+\begin{tabular}{@{}rrrrr@{}}\toprule
+Janela (s) & Média de $G_z$ & Desvio com $Q$ & Desvio com $0{,}01Q$ & Variação com $Q$\\\midrule
+23--43 & $-0{,}319$ & $-0{,}622$ & $-0{,}557$ & $+0{,}24\grau$\\
+53--63 & $-0{,}320$ & $+0{,}179$ & $-0{,}517$ & $-12{,}00\grau$\\
+73--98 & $-0{,}325$ & $+0{,}238$ & $-0{,}516$ & $-12{,}40\grau$\\
+108--120 & $-0{,}324$ & $+0{,}848$ & $-0{,}516$ & $-10{,}57\grau$\\\bottomrule
+\end{tabular}
+\end{center}
+As três colunas centrais estão em graus por segundo. A última compara as médias angulares dos últimos e primeiros três segundos de cada janela.
+
+\tema{Decisão de projeto}
+A diferença entre os ângulos manuais e os alvos de $90\grau$ dificulta a avaliação da exatidão. Ainda assim, a variação do rumo com a placa parada é observável. Reduzir $Q$ mudou o sentido da deriva e manteve um desvio incorreto. Decidiu-se por isso separar a correção do ângulo da estimação do desvio.
+
+\pagina{Estimador de rumo implementado na placa}
+A solução final reserva a correção do desvio para os períodos de repouso e usa o magnetómetro apenas para corrigir o ângulo. Assim, uma perturbação magnética aceite pelo filtro já não altera diretamente a velocidade que será integrada nos ciclos seguintes.
+
+\tema{Atualização em repouso}
+Em cada bloco de 25 amostras (meio segundo), o repouso exige que cada eixo do giroscópio permaneça a menos de $1\grau$/s da média inicial e que a norma da aceleração se desvie menos de $0{,}04\,g$ de $1\,g$. Admitindo velocidade real nula, a média de $G_z$ mede o desvio. A atualização de velocidade angular nula (ZARU) usa
+\[
+ K_b=\frac{P^-_{22}}{P^-_{22}+V/25},\qquad
+ \hat b=\hat b^-+K_b(\bar G_z-\hat b^-).
+\]
+No registo de 120 s, entre 73 e 98 s, a diferença entre as médias dos primeiros e últimos três segundos do patamar passou de $0{,}610\grau$ com desvio fixo para menos de $0{,}001\grau$ com ZARU. Esta atualização limita a deriva em repouso, mas não recupera o ângulo perdido durante uma manobra.
+
+\tema{Quando aceitar o magnetómetro}
+A norma $\rho$ mede o comprimento do vetor horizontal corrigido. Na calibração ideal vale 1 em qualquer direção. A partir das quatro posições de calibração definiu-se uma tolerância igual a três vezes o desvio quadrático médio da norma $\rho=\|u\|$ face à unidade. A média inicial deve pertencer a $[0{,}7393;\,1{,}2607]$. Se falhar, o comando mantém a estimação inercial até à próxima calibração.
+
+Se o arranque passar no teste, verifica-se em cada leitura se a norma continua dentro da banda, se o rumo é compatível com a previsão e se a placa está quase horizontal. O ESP32 exige ainda $a_z>0$ e $\sqrt{a_x^2+a_y^2}<0{,}17\,g$. Para corrigir apenas o ângulo, usa-se $L=[P^-_{11}/S,\;0]^\mathsf{T}$.
+
+\grafico{49mm}{normaYaw}{Norma horizontal e efeito da seleção por amostra. No ensaio longo, a norma inicial de 1,3852 levou a desativar a referência desde o arranque.}
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Últimos 5 s & Desvio fixo & ZARU & MATLAB final & C++ final\\\midrule
+40 s & $-0{,}882\grau$ & $-1{,}591\grau$ & $+0{,}096\grau$ & $+0{,}094\grau$\\
+120 s & $-1{,}696\grau$ & $-5{,}567\grau$ & $-5{,}567\grau$ & $-5{,}567\grau$\\\bottomrule
+\end{tabular}
+\end{center}
+No registo de 40 s, o teste de horizontalidade reduziu de 1002 para 1000 as correções aceites em C++. No ensaio longo, o desvio fixo terminou mais próximo de zero apesar da maior variação em repouso.

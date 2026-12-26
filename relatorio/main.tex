@@ -1,0 +1,78 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[portuguese]{babel}
+\usepackage{amsmath,lmodern,booktabs,xcolor,graphicx}
+\usepackage[left=24mm,right=24mm,top=23mm,bottom=23mm,headheight=15pt]{geometry}
+\usepackage{fancyhdr}
+\definecolor{vinho}{HTML}{922638}
+\usepackage[colorlinks=true,linkcolor=vinho,urlcolor=vinho]{hyperref}
+\hypersetup{pdftitle={Teleoperação do Unitree G1 com um comando inercial},pdfauthor={Cristiano Peixoto, Fernando Novais, Pedro Ribeiro, Tiago Araújo}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Controlo Avançado}
+\fancyhead[R]{\small\hyperlink{indice.1}{Índice}\quad Grupo 05}
+\fancyfoot[L]{\small Universidade do Minho \quad 2026/2027}
+\fancyfoot[R]{\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.2}
+
+\newcommand{\tema}[1]{\par\medskip{\large\bfseries\color{vinho}#1\par}\nobreak}
+\newcommand{\grafico}[3]{\par\smallskip\begingroup\centering
+\includegraphics[width=\linewidth,height=#1,keepaspectratio]{figuras/#2.pdf}\par
+\small\refstepcounter{figure}\textbf{Figura \thefigure.} #3\par\endgroup}
+\newcommand{\pagina}[1]{\clearpage\section{#1}}
+\newcommand{\grau}{^{\circ}}
+\newcommand{\dados}[1]{\par\vfill{\small\color{vinho}\rule{\linewidth}{.4pt}\par #1\par}}
+\raggedbottom
+\newcommand{\fonte}[1]{\hyperlink{ref-#1}{[#1]}}
+\newcommand{\continuar}[1]{\clearpage\phantomsection\addcontentsline{toc}{subsection}{#1}\tema{#1}}
+\pdfobjcompresslevel=0
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\raggedright
+{\Large\bfseries Universidade do Minho\par}
+Escola de Engenharia\par
+Mestrado em Engenharia Eletrónica Industrial e de Computadores\par
+\vspace{12mm}
+{\color{vinho}\rule{\linewidth}{1.5pt}\par}
+{\large\bfseries CONTROLO AVANÇADO\par}
+\vspace{6mm}
+{\Huge\bfseries Teleoperação do Unitree G1\\[3pt] com um comando inercial\par}
+\vspace{5mm}
+{\Large Estimação de orientação por filtros de Kalman e controlo em MuJoCo\par}
+\vfill
+\includegraphics[width=.55\linewidth]{figuras/g1.png}\par
+{\footnotesize Ambiente de simulação fornecido pela equipa docente~\fonte{2}.}\par
+\vfill
+{\large\bfseries\color{vinho} Grupo 05\par}
+\begin{tabular}{@{}l@{\hspace{15mm}}l@{}}
+Cristiano Peixoto & PG63871\\
+Fernando Novais & PG63878\\
+Pedro Ribeiro & PG63902\\
+Tiago Araújo & PG63912
+\end{tabular}
+\vspace{6mm}
+
+\textbf{Docentes}\par
+Cristina P. Santos e Vitor Martins\par
+\vspace{5mm}
+Ano letivo 2026/2027 \hfill 1.º semestre
+\end{titlepage}
+\clearpage
+\pagenumbering{roman}
+\hypersetup{pageanchor=true,linktoc=all}
+\renewcommand{\contentsname}{Índice}
+\pdfbookmark[1]{Índice}{indice}
+\begingroup
+\setlength{\parskip}{1pt}
+\tableofcontents
+\endgroup
+\clearpage
+\pagenumbering{arabic}
+\input{aquisicao}
+\input{ensaios}
+\input{conclusoes}
+\end{document}
