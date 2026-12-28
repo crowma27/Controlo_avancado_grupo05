@@ -63,7 +63,7 @@ class Receiver:
         if self.args.invert_yaw:
             yaw = -yaw
         # Pitch controla o avanço em m/s. Yaw pede uma velocidade em rad/s enquanto a placa estiver rodada.
-        vx = axis(pitch, 5, 30, .30)
+        vx = axis(pitch, 5, 30, .40)
         omega = axis(yaw, 8, 45, .60)
         # MAG ON indica permissão para corrigir. A aceitação desta amostra está no bit de valor 4.
         status = "DEMO" if self.args.demo else ("MAG ON" if flags & 2 else "MAG OFF")
