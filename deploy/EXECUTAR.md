@@ -21,7 +21,7 @@ O modo de demonstração gera gestos artificiais e permite verificar a simulaç�
 
 ## Conduzir com a placa
 
-Ativar o Bluetooth e carregar [imu_ble.ino](../testes/imu_ble/imu_ble.ino). Deixar a placa horizontal e imóvel durante a calibração.
+Ativar o Bluetooth e carregar [kfilter_imu.ino](teleop_imu/kfilter_imu/kfilter_imu.ino). Deixar a placa horizontal e imóvel durante a calibração.
 
 ~~~bash
 python deploy/deploy_mujoco/teleop_imu_mjc_game.py g1.yaml

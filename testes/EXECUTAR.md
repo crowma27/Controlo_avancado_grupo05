@@ -8,7 +8,7 @@ No Arduino IDE, selecionar **ESP32C6 Dev Module**, núcleo ESP32 4.0.0, **USB CD
 | Medir os gestos em bancada | [imu_resumo/imu_resumo.ino](imu_resumo/imu_resumo.ino) |
 | Jogar no MuJoCo com Bluetooth | [imu_ble/imu_ble.ino](imu_ble/imu_ble.ino) |
 
-Carregar apenas o programa correspondente à tarefa. Cada carregamento substitui o anterior. Manter Estimador.h junto de cada sketch que o utiliza. As duas cópias devem permanecer iguais.
+Carregar apenas o programa correspondente à tarefa. Cada carregamento substitui o anterior. Manter Estimador.h junto de cada sketch que o utiliza. O firmware final [kfilter_imu.ino](../deploy/teleop_imu/kfilter_imu/kfilter_imu.ino) é idêntico ao imu_ble.ino usado nos ensaios e referido no relatório. As três cópias de Estimador.h devem permanecer iguais.
 
 ## Aquisição por USB
 
