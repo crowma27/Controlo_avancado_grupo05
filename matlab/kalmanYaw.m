@@ -55,9 +55,12 @@ resumo=table(["Normal";"Com rejeicao"],sum(aceita,1)',N-m-sum(aceita,1)', ...
 fprintf('R %.5f deg^2 | varG %.6f (deg/s)^2 | bias inicial %.5f deg/s\n',R,varG,b0);
 disp(resumo)
 figure('Name','Yaw horizontal','Color','w');
-tiledlayout(2,1); nexttile
+tiledlayout(3,1); nexttile
 plot(t,[mag gyro Y]); grid on; ylabel('Yaw relativo (graus)');
 legend('Magnetometro','Giro','KF normal','KF com rejeicao','Location','best');
+nexttile
+plot(t,B); grid on; ylabel('Bias Z (graus/s)');
+legend('KF normal','KF com rejeicao','Location','best');
 nexttile
 plot(t,E(:,2)); hold on
 i=(1:N)'>m & ~aceita(:,2); plot(t(i),E(i,2),'r.');

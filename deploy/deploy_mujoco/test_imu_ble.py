@@ -17,14 +17,14 @@ class TestReceiver(unittest.TestCase):
 
     def test_wire(self):
         self.r.receive(None, bytes.fromhex("01 01 fe ff 64 00 00 00 b8 0b 6c ee"))
-        self.assertEqual(self.r.read()[:2],(.3,-.6))
+        self.assertEqual(self.r.read()[:2],(.4,-.6))
 
     def test_control(self):
         self.assertEqual(self.send(1,-500,800),(0,0))
-        self.assertEqual(self.send(2,1750,-2650),(.15,-.3))
-        self.assertEqual(self.send(3,-6000,9100),(-.3,.6))
+        self.assertEqual(self.send(2,1750,-2650),(.20,-.3))
+        self.assertEqual(self.send(3,-6000,9100),(-.4,.6))
         self.r.args.invert_pitch = self.r.args.invert_yaw = True
-        self.assertEqual(self.send(4),(-.3,.6))
+        self.assertEqual(self.send(4),(-.4,.6))
 
     def test_invalid(self):
         for i, flags in enumerate((0,16,17)):
